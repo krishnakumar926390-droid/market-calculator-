@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>रूम हिसाब बुक — बाज़ार व रूममेट खाता</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Noto Sans Devanagari for crisp Hindi UI -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    body {
+      font-family: 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+      background-color: #f3f4f6;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Smooth modal pop-in animation */
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(14px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .modal-animate {
+      animation: popIn 0.2s ease-out forwards;
+    }
+
+    /* Clean scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+
+    /* Ink-saving Print / PDF layout */
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-size: 12px !important;
+      }
+      .no-print { display: none !important; }
+      .print-only { display: block !important; }
+      .print-box {
+        border: 1px solid #000000 !important;
+        padding: 10px;
+        margin-bottom: 12px;
+        border-radius: 4px;
+      }
+      .print-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 6px;
+      }
+      .print-table th,
+      .print-table td {
+        border: 1px solid #000000 !important;
+        padding: 5px 7px;
+        text-align: left;
+      }
+      .print-table th {
+        background-color: #f3f4f6 !important;
+        font-weight: 700;
+      }
+    }
+  </style>
+</head>
+<body class="text-slate-800 pb-20 sm:pb-12">
+
+  <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
+  <div id="toastContainer" class="no-print fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ==================== TOP HEADER (KHATABOOK STYLE) ==================== -->
+  <header class="no-print bg-gradient-to-r from-red-700 via-red-600 to-rose-700 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-4xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center text-xl shadow-inner border border-white/20">
+          📒
+        </div>
+        <div>
+          <h1 id="headerTitle" class="text-lg sm:text-xl font-extrabold tracking-tight leading-tight">रूम हिसाब बुक</h1>
+          <div class="flex items-center gap-1.5 text-xs text-red-100 mt-0.5">
+            <span id="syncDot" class="w-2.5 h-2.5 rounded-full bg-amber-300 animate-pulse"></span>
+            <span id="syncStatusText">कनेक्ट हो रहा है...</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="openSettingsModal()" class="bg-white/15 hover:bg-white/25 active:scale-95 transition text-white text-xs sm:text-sm font-semibold px-3 py-2 rounded-xl border border-white/25 flex items-center gap-1.5">
+          <span>⚙️</span>
+          <span>नाम बदलें</span>
+        </button>
+        <button onclick="window.print()" class="bg-white text-red-700 hover:bg-red-50 active:scale-95 transition text-xs sm:text-sm font-bold px-3 py-2 rounded-xl shadow-sm flex items-center gap-1.5">
+          <span>🖨️</span>
+          <span class="hidden sm:inline">प्रिंट / PDF डाउनलोड</span>
+          <span class="sm:hidden">PDF</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== OFFLINE / LOCAL MODE BANNER ==================== -->
+  <div id="localModeBanner" class="no-print hidden bg-amber-50 border-b border-amber-300 text-amber-900 px-4 py-2 text-xs">
+    <div class="max-w-4xl mx-auto flex items-center justify-between gap-2">
+      <span>⚠️ <strong>ऑफ़लाइन / लोकल मोड:</strong> अभी डेटा आपके फ़ोन में सुरक्षित सेव हो रहा है। लाइव सिंक के लिए Firebase Console में Firestore Database चालू करें।</span>
+      <button onclick="this.parentElement.parentElement.classList.add('hidden')" class="font-bold px-2">✕</button>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN CONTENT (SCREEN VIEW) ==================== -->
+  <main class="no-print max-w-4xl mx-auto px-3 sm:px-4 mt-4 space-y-5">
+
+    <!-- 1. TOP SUMMARY STATS -->
+    <section class="grid grid-cols-2 gap-3">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+        <p class="text-xs font-semibold text-slate-500">कुल बाज़ार खर्च</p>
+        <p id="totalMarketExpense" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">₹0</p>
+        <p id="totalExpenseCount" class="text-xs text-slate-500 mt-1">0 सामान एंट्री</p>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+        <p class="text-xs font-semibold text-slate-500">प्रति व्यक्ति औसत हिस्सा</p>
+        <p id="avgPerPerson" class="text-2xl sm:text-3xl font-extrabold text-indigo-700 mt-1">₹0</p>
+        <p class="text-xs text-slate-500 mt-1">3 रूममेट्स का औसत</p>
+      </div>
+    </section>
+
+    <!-- 2. TWO PROMINENT ACTION BUTTONS -->
+    <section class="grid grid-cols-2 gap-3">
+      <button onclick="openExpenseModal()" class="bg-red-600 hover:bg-red-700 active:scale-[0.98] transition text-white rounded-2xl p-3.5 sm:p-4 shadow-md shadow-red-600/20 flex items-center justify-center gap-2 font-bold text-sm sm:text-base">
+        <span class="text-lg">🛒</span>
+        <span>+ नया सामान जोड़ें</span>
+      </button>
+      <button onclick="openPaymentModal()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] transition text-white rounded-2xl p-3.5 sm:p-4 shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 font-bold text-sm sm:text-base">
+        <span class="text-lg">💸</span>
+        <span>₹ पैसे दिए (हिसाब)</span>
+      </button>
+    </section>
+
+    <!-- 3. THREE ROOMMATE SUMMARY CARDS -->
+    <section>
+      <div class="flex items-center justify-between mb-2.5 px-1">
+        <h2 class="text-sm sm:text-base font-bold text-slate-800 flex items-center gap-1.5">
+          <span>👥</span> तीनों रूममेट्स का लाइव हिसाब
+        </h2>
+        <span class="text-xs text-slate-500">ऑल-टाइम बैलेंस</span>
+      </div>
+      <div id="roommateCardsGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <!-- Populated dynamically by JS -->
+      </div>
+    </section>
+
+    <!-- 4. SETTLEMENT SECTION ('किसको कितना देना है') -->
+    <section class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-indigo-100">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 class="text-base font-extrabold text-indigo-950 flex items-center gap-2">
+            <span>🤝</span> किसको कितना देना है
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">कम से कम लेन-देन में पूरा हिसाब बराबर करें</p>
+        </div>
+        <button onclick="shareLiveSummaryOnWhatsApp()" class="bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 text-xs font-bold px-3 py-1.5 rounded-xl transition flex items-center gap-1.5">
+          <span>📲</span> व्हाट्सएप पर भेजें
+        </button>
+      </div>
+      <div id="settlementList" class="space-y-2.5">
+        <!-- Populated dynamically by JS -->
+      </div>
+    </section>
+
+    <!-- 5. FULL REPORT & HISTORY SECTION ('पूरी रिपोर्ट व इतिहास') -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+      <div class="p-4 border-b border-slate-100 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+            <span>📜</span> पूरी रिपोर्ट व इतिहास
+          </h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="shareFullReportOnWhatsApp()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-sm transition flex items-center gap-1.5">
+              <span>📤</span> व्हाट्सएप पूरी रिपोर्ट भेजें
+            </button>
+            <button onclick="window.print()" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-sm transition flex items-center gap-1.5">
+              <span>🖨️</span> प्रिंट / PDF डाउनलोड
+            </button>
+          </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">महीना (Month)</label>
+            <select id="filterMonth" onchange="renderAll()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-red-500">
+              <option value="all">सभी महीने</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">प्रकार (Type)</label>
+            <select id="filterType" onchange="renderAll()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-red-500">
+              <option value="all">सभी (सामान व भुगतान)</option>
+              <option value="expense">सामान (खर्च)</option>
+              <option value="payment">भुगतान (पैसे दिए)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">व्यक्ति (Person)</label>
+            <select id="filterMember" onchange="renderAll()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-red-500">
+              <option value="all">सभी रूममेट्स</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ledger List -->
+      <div id="ledgerContainer" class="divide-y divide-slate-100">
+        <!-- Populated dynamically by JS -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== PRINT / PDF ONLY VIEW ==================== -->
+  <section class="hidden print-only p-4">
+    <div class="text-center border-b-2 border-black pb-3 mb-4">
+      <h1 class="text-2xl font-bold">रूम हिसाब बुक</h1>
+      <p class="text-sm mt-1">बाज़ार खर्च और रूममेट्स हिसाब-किताब रिपोर्ट</p>
+      <p id="printGeneratedAt" class="text-xs mt-1"></p>
+    </div>
+
+    <div class="print-box">
+      <h2 class="font-bold text-sm mb-2">1. तीनों रूममेट्स का हिसाब (सारांश)</h2>
+      <table class="print-table">
+        <thead>
+          <tr>
+            <th>नाम</th>
+            <th>कुल सामान लगाया</th>
+            <th>कुल हिस्सा</th>
+            <th>दिया / लिया</th>
+            <th>नेट बैलेंस</th>
+          </tr>
+        </thead>
+        <tbody id="printMemberSummaryBody"></tbody>
+      </table>
+    </div>
+
+    <div class="print-box">
+      <h2 class="font-bold text-sm mb-1">2. किसको कितना देना है</h2>
+      <ul id="printSettlementBody" class="list-disc pl-5 text-sm space-y-1"></ul>
+    </div>
+
+    <div>
+      <h2 class="font-bold text-sm mb-1">3. पूरी लेन-देन रिपोर्ट (<span id="printFilterLabel">सभी</span>)</h2>
+      <table class="print-table">
+        <thead>
+          <tr>
+            <th>तारीख</th>
+            <th>प्रकार</th>
+            <th>सामान / विवरण</th>
+            <th>किसने दिया / लेन-देन</th>
+            <th>किसके लिए / नोट</th>
+            <th>रुपये (₹)</th>
+          </tr>
+        </thead>
+        <tbody id="printLedgerBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ==================== MODAL 1: नया सामान जोड़ें (EXPENSE MODAL) ==================== -->
+  <div id="expenseModal" class="no-print hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="modal-animate bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="bg-red-600 text-white px-5 py-4 flex items-center justify-between">
+        <h3 class="text-base font-bold flex items-center gap-2">🛒 नया सामान जोड़ें</h3>
+        <button onclick="closeModal('expenseModal')" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center font-bold">✕</button>
+      </div>
+      <form id="expenseForm" onsubmit="handleExpenseSubmit(event)" class="p-5 space-y-4 overflow-y-auto">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">किसने खरीदा *</label>
+            <select id="expPaidBy" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-red-500"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">तारीख *</label>
+            <input type="date" id="expDate" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-red-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">सामान का नाम *</label>
+          <input type="text" id="expTitle" required placeholder="जैसे: सब्ज़ी, दूध, आटा, गैस..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">कुल रुपये (₹) *</label>
+          <input type="number" id="expAmount" required min="1" step="0.01" placeholder="0" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-lg font-extrabold text-red-700 focus:outline-none focus:ring-2 focus:ring-red-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">विवरण (वैकल्पिक)</label>
+          <textarea id="expDetails" rows="2" placeholder="जैसे: आलू 2 किलो, प्याज़ 1 किलो, धनिया..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"></textarea>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">किसके लिए (चुने गए लोगों में बराबर बँटेगा)</label>
+          <div id="expSplitCheckboxes" class="grid grid-cols-3 gap-2"></div>
+        </div>
+
+        <button type="submit" id="expSubmitBtn" class="w-full bg-red-600 hover:bg-red-700 active:scale-[0.99] text-white font-bold py-3.5 rounded-xl shadow-md transition text-sm">
+          💾 सामान सेव करें
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: पैसे दिए / भुगतान (PAYMENT MODAL) ==================== -->
+  <div id="paymentModal" class="no-print hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="modal-animate bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="bg-emerald-600 text-white px-5 py-4 flex items-center justify-between">
+        <h3 class="text-base font-bold flex items-center gap-2">💸 पैसे दिए (हिसाब)</h3>
+        <button onclick="closeModal('paymentModal')" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center font-bold">✕</button>
+      </div>
+      <form id="paymentForm" onsubmit="handlePaymentSubmit(event)" class="p-5 space-y-4 overflow-y-auto">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">किसने दिया *</label>
+            <select id="payFrom" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">किसको दिया *</label>
+            <select id="payTo" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">कितने रुपये (₹) *</label>
+            <input type="number" id="payAmount" required min="1" step="0.01" placeholder="0" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-lg font-extrabold text-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">तारीख *</label>
+            <input type="date" id="payDate" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">नोट (जैसे: कैश / UPI / PhonePe)</label>
+          <input type="text" id="payNote" placeholder="कैश / UPI / हिस्से का भुगतान" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+
+        <p id="payErrorMsg" class="hidden text-xs font-semibold text-red-600 bg-red-50 p-2.5 rounded-xl"></p>
+
+        <button type="submit" id="paySubmitBtn" class="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold py-3.5 rounded-xl shadow-md transition text-sm">
+          ✅ भुगतान सेव करें
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: WHATSAPP SHARE POPUP ==================== -->
+  <div id="whatsappModal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="modal-animate bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="bg-green-600 text-white px-5 py-4 flex items-center justify-between">
+        <h3 class="text-base font-bold flex items-center gap-2">✅ सेव हो गया! ग्रुप पर भेजें</h3>
+        <button onclick="closeModal('whatsappModal')" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center font-bold">✕</button>
+      </div>
+      <div class="p-5 space-y-4 overflow-y-auto">
+        <p class="text-xs text-slate-600">नीचे दिए गए मैसेज को <strong>व्हाट्सएप ग्रुप</strong> पर भेज दें ताकि तीनों रूममेट्स को तुरंत जानकारी मिल जाए:</p>
+        <textarea id="whatsappMessageBox" rows="10" readonly class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs font-sans text-slate-800 leading-relaxed focus:outline-none"></textarea>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <a id="whatsappDirectLink" href="#" target="_blank" rel="noopener noreferrer" class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-xl text-center text-sm shadow-md transition flex items-center justify-center gap-2">
+            <span>📲</span> व्हाट्सएप ग्रुप पर भेजें
+          </a>
+          <button onclick="copyWhatsAppMessage()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-3 px-4 rounded-xl text-sm transition flex items-center justify-center gap-2">
+            <span>📋</span> मैसेज कॉपी करें
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: SETTINGS / नाम बदलें ==================== -->
+  <div id="settingsModal" class="no-print hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="modal-animate bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
+      <div class="bg-indigo-700 text-white px-5 py-4 flex items-center justify-between">
+        <h3 class="text-base font-bold flex items-center gap-2">⚙️ रूममेट्स के नाम बदलें</h3>
+        <button onclick="closeModal('settingsModal')" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center font-bold">✕</button>
+      </div>
+      <form onsubmit="handleSaveNames(event)" class="p-5 space-y-4">
+        <div class="space-y-2.5">
+          <label class="block text-xs font-bold text-slate-700">तीनों रूममेट्स के नाम दर्ज करें</label>
+          <input type="text" id="editName0" required placeholder="पहला रूममेट" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <input type="text" id="editName1" required placeholder="दूसरा रूममेट" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <input type="text" id="editName2" required placeholder="तीसरा रूममेट" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <p class="text-[11px] text-slate-500">नोट: नाम बदलने पर पुरानी एंट्रीज़ में भी नया नाम अपने-आप अपडेट हो जाएगा।</p>
+        <button type="submit" id="saveNamesBtn" class="w-full bg-indigo-700 hover:bg-indigo-800 text-white font-bold py-3 rounded-xl shadow-md transition text-sm">
+          💾 नाम सेव करें
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 5: DELETE CONFIRMATION ==================== -->
+  <div id="deleteConfirmModal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="modal-animate bg-white w-full max-w-sm rounded-3xl shadow-2xl p-5 space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center text-xl">🗑️</div>
+        <div>
+          <h3 class="text-base font-bold text-slate-900">एंट्री हटाएँ?</h3>
+          <p id="deleteConfirmDesc" class="text-xs text-slate-500 mt-0.5">क्या आप इस एंट्री को हमेशा के लिए हटाना चाहते हैं?</p>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button onclick="closeModal('deleteConfirmModal')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-sm transition">
+          नहीं, रहने दें
+        </button>
+        <button onclick="confirmDeleteEntry()" id="confirmDeleteBtn" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 rounded-xl text-sm shadow-sm transition">
+          हाँ, हटाएँ
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== FIREBASE v10 + APP LOGIC ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      addDoc,
+      setDoc,
+      deleteDoc,
+      onSnapshot,
+      query,
+      orderBy,
+      serverTimestamp,
+      writeBatch
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // सटीक Firebase कॉन्फ़िगरेशन
+    const firebaseConfig = {
+      apiKey: "AIzaSyCNZQE09U86piWrHItnrl6gOj5lp5odCIc",
+      authDomain: "online-smartexam.firebaseapp.com",
+      projectId: "online-smartexam",
+      storageBucket: "online-smartexam.firebasestorage.app",
+      messagingSenderId: "496019627434",
+      appId: "1:496019627434:web:86920fd700a85f1e529fd3",
+      measurementId: "G-DG0KG9N2TL"
+    };
+
+    // Storage Keys (graceful fallback)
+    const LS_NAMES_KEY = "room_hisab_names_hi_v1";
+    const LS_ENTRIES_KEY = "room_hisab_entries_hi_v1";
+    const COLLECTION_NAME = "room_hisab_entries";
+    const SETTINGS_DOC_PATH = ["room_hisab_settings", "members"];
+
+    let db = null;
+    let isOnlineMode = false;
+    let initialLoadDone = false;
+    let isLocalSubmit = false;
+    let pendingDeleteId = null;
+
+    // Default roommate names in Hindi
+    let roommateNames = loadLocalNames();
+    let entries = loadLocalEntries();
+
+    function loadLocalNames() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(LS_NAMES_KEY));
+        if (Array.isArray(saved) && saved.length === 3) return saved;
+      } catch (_) {}
+      return ["कृष्णा", "अमित", "रोहन"];
+    }
+
+    function saveLocalNames(names) {
+      try { localStorage.setItem(LS_NAMES_KEY, JSON.stringify(names)); } catch (_) {}
+    }
+
+    function loadLocalEntries() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(LS_ENTRIES_KEY));
+        if (Array.isArray(saved)) return saved;
+      } catch (_) {}
+      return [];
+    }
+
+    function saveLocalEntries(list) {
+      try { localStorage.setItem(LS_ENTRIES_KEY, JSON.stringify(list)); } catch (_) {}
+    }
+
+    // ==================== HELPERS ====================
+    function formatCurrency(num) {
+      const val = Math.round((Number(num) || 0) * 100) / 100;
+      return "₹" + val.toLocaleString("en-IN", {
+        minimumFractionDigits: val % 1 === 0 ? 0 : 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function getTodayISO() {
+      const now = new Date();
+      const offset = now.getTimezoneOffset() * 60000;
+      return new Date(now - offset).toISOString().split("T")[0];
+    }
+
+    function formatHindiDate(isoDate) {
+      if (!isoDate) return "";
+      const parts = isoDate.split("-");
+      if (parts.length !== 3) return isoDate;
+      const months = ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"];
+      const mIdx = parseInt(parts[1], 10) - 1;
+      return `${parts[2]} ${months[mIdx] || parts[1]} ${parts[0]}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function playSoftBeep() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(780, ctx.currentTime);
+        gain.gain.setValueAtTime(0.05, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.16);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.16);
+      } catch (_) {}
+    }
+
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toastContainer");
+      const toast = document.createElement("div");
+      const styles = {
+        success: "bg-emerald-700 text-white border-emerald-500",
+        error: "bg-red-700 text-white border-red-500",
+        info: "bg-slate-900 text-white border-slate-700"
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-lg border text-sm font-semibold modal-animate ${styles[type] || styles.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        toast.style.transition = "opacity 0.3s ease";
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    function updateConnectionBadge(online) {
+      isOnlineMode = online;
+      const dot = document.getElementById("syncDot");
+      const text = document.getElementById("syncStatusText");
+      const banner = document.getElementById("localModeBanner");
+      if (online) {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-300";
+        text.textContent = "लाइव जुड़ा हुआ";
+        banner.classList.add("hidden");
+      } else {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-amber-300";
+        text.textContent = "ऑफ़लाइन / लोकल मोड";
+        banner.classList.remove("hidden");
+      }
+    }
+
+    // ==================== INITIALIZE FIREBASE ====================
+    try {
+      const app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+      startFirestoreSync();
+    } catch (err) {
+      console.error("Firebase init failed:", err);
+      updateConnectionBadge(false);
+    }
+
+    function startFirestoreSync() {
+      if (!db) return;
+
+      // 1. Sync roommate names
+      const settingsRef = doc(db, SETTINGS_DOC_PATH[0], SETTINGS_DOC_PATH[1]);
+      onSnapshot(
+        settingsRef,
+        (snap) => {
+          if (snap.exists() && Array.isArray(snap.data().names) && snap.data().names.length === 3) {
+            roommateNames = snap.data().names;
+            saveLocalNames(roommateNames);
+          } else {
+            setDoc(settingsRef, { names: roommateNames }).catch(() => {});
+          }
+          populateMemberDropdowns();
+          renderAll();
+        },
+        () => {
+          updateConnectionBadge(false);
+        }
+      );
+
+      // 2. Sync room_hisab_entries in real-time
+      const q = query(collection(db, COLLECTION_NAME), orderBy("date", "desc"));
+      onSnapshot(
+        q,
+        (snapshot) => {
+          updateConnectionBadge(true);
+
+          if (initialLoadDone && !isLocalSubmit) {
+            snapshot.docChanges().forEach((change) => {
+              if (change.type === "added") {
+                const d = change.doc.data();
+                const msg = d.type === "payment"
+                  ? `नया अपडेट: ${d.paidBy} ने ${d.toPerson} को ${formatCurrency(d.amount)} दिए`
+                  : `नया अपडेट: ${d.paidBy} ने "${d.title}" (${formatCurrency(d.amount)}) जोड़ा`;
+                showToast(msg, "info");
+                playSoftBeep();
+              }
+            });
+          }
+
+          entries = snapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
+          entries.sort((a, b) => {
+            if (a.date !== b.date) return (b.date || "").localeCompare(a.date || "");
+            const tA = a.createdAt?.seconds || a.localCreatedAt || 0;
+            const tB = b.createdAt?.seconds || b.localCreatedAt || 0;
+            return tB - tA;
+          });
+          saveLocalEntries(entries);
+          initialLoadDone = true;
+          isLocalSubmit = false;
+          populateMonthFilter();
+          renderAll();
+        },
+        (err) => {
+          console.warn("Firestore unavailable, falling back to localStorage:", err.message);
+          updateConnectionBadge(false);
+        }
+      );
+    }
+
+    // ==================== BALANCE & SETTLEMENT CALCULATION ====================
+    function calculateBalances() {
+      const stats = {};
+      roommateNames.forEach((name) => {
+        stats[name] = { name, paid: 0, share: 0, transferNet: 0, net: 0 };
+      });
+
+      let totalExpense = 0;
+      let expenseCount = 0;
+
+      entries.forEach((tx) => {
+        const amt = Number(tx.amount) || 0;
+        if (tx.type === "expense") {
+          totalExpense += amt;
+          expenseCount++;
+          if (stats[tx.paidBy]) stats[tx.paidBy].paid += amt;
+
+          const splitList = Array.isArray(tx.splitBetween) && tx.splitBetween.length > 0
+            ? tx.splitBetween.filter((n) => stats[n])
+            : roommateNames;
+          const perHead = splitList.length > 0 ? amt / splitList.length : 0;
+          splitList.forEach((person) => {
+            if (stats[person]) stats[person].share += perHead;
+          });
+        } else if (tx.type === "payment") {
+          if (stats[tx.paidBy]) stats[tx.paidBy].transferNet += amt;
+          if (stats[tx.toPerson]) stats[tx.toPerson].transferNet -= amt;
+        }
+      });
+
+      const memberStats = roommateNames.map((name) => {
+        const s = stats[name];
+        s.net = Math.round((s.paid - s.share + s.transferNet) * 100) / 100;
+        return s;
+      });
+
+      // Greedy minimum transactions
+      const creditors = [];
+      const debtors = [];
+      memberStats.forEach((s) => {
+        if (s.net > 0.5) creditors.push({ name: s.name, amount: s.net });
+        else if (s.net < -0.5) debtors.push({ name: s.name, amount: Math.abs(s.net) });
+      });
+
+      creditors.sort((a, b) => b.amount - a.amount);
+      debtors.sort((a, b) => b.amount - a.amount);
+
+      const settlements = [];
+      let i = 0, j = 0;
+      while (i < debtors.length && j < creditors.length) {
+        const payAmt = Math.min(debtors[i].amount, creditors[j].amount);
+        const rounded = Math.round(payAmt * 100) / 100;
+        if (rounded > 0.5) {
+          settlements.push({ from: debtors[i].name, to: creditors[j].name, amount: rounded });
+        }
+        debtors[i].amount -= payAmt;
+        creditors[j].amount -= payAmt;
+        if (debtors[i].amount <= 0.5) i++;
+        if (creditors[j].amount <= 0.5) j++;
+      }
+
+      return { totalExpense, expenseCount, memberStats, settlements };
+    }
+
+    function getFilteredEntries() {
+      const mVal = document.getElementById("filterMonth").value;
+      const tVal = document.getElementById("filterType").value;
+      const pVal = document.getElementById("filterMember").value;
+
+      return entries.filter((tx) => {
+        if (mVal !== "all" && !(tx.date || "").startsWith(mVal)) return false;
+        if (tVal !== "all" && tx.type !== tVal) return false;
+        if (pVal !== "all") {
+          const involved =
+            tx.paidBy === pVal ||
+            tx.toPerson === pVal ||
+            (Array.isArray(tx.splitBetween) && tx.splitBetween.includes(pVal));
+          if (!involved) return false;
+        }
+        return true;
+      });
+    }
+
+    // ==================== RENDER UI ====================
+    function renderAll() {
+      const { totalExpense, expenseCount, memberStats, settlements } = calculateBalances();
+      const filtered = getFilteredEntries();
+
+      // Top Stats
+      document.getElementById("totalMarketExpense").textContent = formatCurrency(totalExpense);
+      document.getElementById("totalExpenseCount").textContent = `${expenseCount} सामान एंट्री`;
+      document.getElementById("avgPerPerson").textContent = formatCurrency(totalExpense / 3);
+
+      // 3 Roommate Cards
+      const grid = document.getElementById("roommateCardsGrid");
+      grid.innerHTML = memberStats.map((m) => {
+        let badge = "bg-slate-100 text-slate-600";
+        let label = "₹0 बराबर";
+        let border = "border-slate-200";
+        if (m.net > 0.5) {
+          badge = "bg-emerald-50 text-emerald-700 border border-emerald-200";
+          label = `+${formatCurrency(m.net)} मिलेंगे`;
+          border = "border-emerald-200";
+        } else if (m.net < -0.5) {
+          badge = "bg-red-50 text-red-700 border border-red-200";
+          label = `-${formatCurrency(Math.abs(m.net))} देने हैं`;
+          border = "border-red-200";
+        }
+
+        return `
+          <div class="bg-white rounded-2xl p-4 shadow-sm border ${border} flex flex-col justify-between">
+            <div class="flex items-center gap-2.5 mb-3">
+              <div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 font-extrabold text-sm flex items-center justify-center">
+                ${escapeHtml(m.name.charAt(0))}
+              </div>
+              <h3 class="font-bold text-slate-900 text-sm truncate">${escapeHtml(m.name)}</h3>
+            </div>
+            <div class="space-y-1.5 text-xs text-slate-600 mb-3">
+              <div class="flex justify-between">
+                <span>कुल सामान लगाया:</span>
+                <span class="font-bold text-slate-800">${formatCurrency(m.paid)}</span>
+              </div>
+              <div class="flex justify-between">
+                <span>कुल हिस्सा:</span>
+                <span class="font-semibold text-slate-800">${formatCurrency(m.share)}</span>
+              </div>
+              <div class="flex justify-between">
+                <span>दिया / लिया:</span>
+                <span class="font-semibold ${m.transferNet > 0 ? "text-emerald-700" : m.transferNet < 0 ? "text-red-600" : "text-slate-600"}">
+                  ${m.transferNet > 0 ? "+" : ""}${formatCurrency(m.transferNet)}
+                </span>
+              </div>
+            </div>
+            <div class="rounded-xl px-3 py-2 text-center font-extrabold text-sm ${badge}">
+              ${label}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      // Settlements ('किसको कितना देना है')
+      const settleBox = document.getElementById("settlementList");
+      if (settlements.length === 0) {
+        settleBox.innerHTML = `
+          <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-center">
+            <p class="text-sm font-bold text-emerald-800">🎉 सभी का हिसाब बिल्कुल बराबर है!</p>
+            <p class="text-xs text-emerald-600 mt-0.5">अभी किसी को कोई पैसा नहीं देना है।</p>
+          </div>
+        `;
+      } else {
+        settleBox.innerHTML = settlements.map((s) => `
+          <div class="bg-indigo-50/70 border border-indigo-200/80 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-1.5 text-sm sm:text-base">
+              <span class="font-extrabold text-red-700">${escapeHtml(s.from)}</span>
+              <span class="text-indigo-500 font-bold">➔</span>
+              <span class="font-extrabold text-emerald-700">${escapeHtml(s.to)}</span>
+              <span class="text-slate-600 text-xs sm:text-sm">को देंगे</span>
+              <span class="font-extrabold text-slate-900 bg-white px-2.5 py-0.5 rounded-lg border border-indigo-200">${formatCurrency(s.amount)}</span>
+            </div>
+            <button onclick="quickSettle('${escapeHtml(s.from)}', '${escapeHtml(s.to)}', ${s.amount})" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-sm transition">
+              💸 पैसे दे दिए
+            </button>
+          </div>
+        `).join("");
+      }
+
+      // History Ledger
+      const ledger = document.getElementById("ledgerContainer");
+      if (filtered.length === 0) {
+        ledger.innerHTML = `
+          <div class="p-10 text-center text-slate-400">
+            <p class="text-3xl mb-2">📭</p>
+            <p class="text-sm font-semibold text-slate-600">कोई एंट्री नहीं मिली</p>
+            <p class="text-xs mt-1">ऊपर "+ नया सामान जोड़ें" या "₹ पैसे दिए (हिसाब)" बटन से शुरुआत करें।</p>
+          </div>
+        `;
+      } else {
+        ledger.innerHTML = filtered.map((tx) => {
+          const isPay = tx.type === "payment";
+          const badge = isPay
+            ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-100 text-emerald-800">💸 भुगतान</span>`
+            : `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-red-100 text-red-800">🛒 सामान</span>`;
+
+          const meta = isPay
+            ? `<span class="font-bold text-slate-800">${escapeHtml(tx.paidBy)}</span> ➔ <span class="font-bold text-emerald-700">${escapeHtml(tx.toPerson)}</span>${tx.note ? ` • ${escapeHtml(tx.note)}` : ""}`
+            : `खरीदा: <span class="font-bold text-slate-800">${escapeHtml(tx.paidBy)}</span> • किसके लिए: <span class="text-slate-600">${(tx.splitBetween || roommateNames).map(escapeHtml).join(", ")}</span>`;
+
+          return `
+            <div class="p-4 hover:bg-slate-50/80 transition flex items-start justify-between gap-3">
+              <div class="flex-1 min-w-0">
+                <div class="flex flex-wrap items-center gap-2 mb-1">
+                  ${badge}
+                  <span class="text-xs font-semibold text-slate-500">${formatHindiDate(tx.date)}</span>
+                </div>
+                <h4 class="text-sm sm:text-base font-bold text-slate-900 truncate">${escapeHtml(tx.title || (isPay ? "पैसे का भुगतान" : "बाज़ार सामान"))}</h4>
+                ${tx.details ? `<p class="text-xs text-slate-600 mt-0.5 break-words">${escapeHtml(tx.details)}</p>` : ""}
+                <p class="text-xs text-slate-500 mt-1.5">${meta}</p>
+              </div>
+              <div class="text-right flex flex-col items-end gap-2 shrink-0">
+                <span class="text-base sm:text-lg font-extrabold ${isPay ? "text-emerald-700" : "text-red-700"}">
+                  ${formatCurrency(tx.amount)}
+                </span>
+                <button onclick="askDeleteEntry('${tx.id}', '${escapeHtml(tx.title || "एंट्री")}')" class="text-xs text-slate-400 hover:text-red-600 font-semibold px-2 py-1 rounded-lg hover:bg-red-50 transition">
+                  🗑️ हटाएँ
+                </button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      // Print Area Update
+      updatePrintArea(memberStats, settlements, filtered);
+    }
+
+    function updatePrintArea(memberStats, settlements, filtered) {
+      document.getElementById("printGeneratedAt").textContent = "रिपोर्ट तारीख: " + new Date().toLocaleString("hi-IN");
+      const mVal = document.getElementById("filterMonth").value;
+      document.getElementById("printFilterLabel").textContent = mVal === "all" ? "सभी महीने" : mVal;
+
+      document.getElementById("printMemberSummaryBody").innerHTML = memberStats.map((m) => {
+        const bal = m.net > 0.5 ? `+${formatCurrency(m.net)} (मिलेंगे)` : m.net < -0.5 ? `-${formatCurrency(Math.abs(m.net))} (देने हैं)` : "₹0 (बराबर)";
+        return `
+          <tr>
+            <td><strong>${escapeHtml(m.name)}</strong></td>
+            <td>${formatCurrency(m.paid)}</td>
+            <td>${formatCurrency(m.share)}</td>
+            <td>${m.transferNet > 0 ? "+" : ""}${formatCurrency(m.transferNet)}</td>
+            <td><strong>${bal}</strong></td>
+          </tr>
+        `;
+      }).join("");
+
+      const pSettle = document.getElementById("printSettlementBody");
+      if (settlements.length === 0) {
+        pSettle.innerHTML = "<li>सभी का हिसाब बिल्कुल बराबर है।</li>";
+      } else {
+        pSettle.innerHTML = settlements.map((s) => `<li><strong>${escapeHtml(s.from)}</strong> ➔ <strong>${escapeHtml(s.to)}</strong> को <strong>${formatCurrency(s.amount)}</strong> देंगे।</li>`).join("");
+      }
+
+      document.getElementById("printLedgerBody").innerHTML = filtered.map((tx) => {
+        const isPay = tx.type === "payment";
+        return `
+          <tr>
+            <td>${formatHindiDate(tx.date)}</td>
+            <td>${isPay ? "भुगतान" : "सामान"}</td>
+            <td><strong>${escapeHtml(tx.title || "")}</strong>${tx.details ? " - " + escapeHtml(tx.details) : ""}</td>
+            <td>${isPay ? `${escapeHtml(tx.paidBy)} ➔ ${escapeHtml(tx.toPerson)}` : escapeHtml(tx.paidBy)}</td>
+            <td>${isPay ? escapeHtml(tx.note || "-") : (tx.splitBetween || roommateNames).map(escapeHtml).join(", ")}</td>
+            <td><strong>${formatCurrency(tx.amount)}</strong></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    // ==================== DROPDOWNS & FILTERS ====================
+    function populateMemberDropdowns() {
+      const options = roommateNames.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+      document.getElementById("expPaidBy").innerHTML = options;
+      document.getElementById("payFrom").innerHTML = options;
+      document.getElementById("payTo").innerHTML = options;
+      if (roommateNames.length >= 2) document.getElementById("payTo").value = roommateNames[1];
+
+      const curFilter = document.getElementById("filterMember").value;
+      document.getElementById("filterMember").innerHTML = `<option value="all">सभी रूममेट्स</option>` + options;
+      if (roommateNames.includes(curFilter)) document.getElementById("filterMember").value = curFilter;
+
+      document.getElementById("expSplitCheckboxes").innerHTML = roommateNames.map((n) => `
+        <label class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 cursor-pointer text-xs font-semibold text-slate-700">
+          <input type="checkbox" name="splitMember" value="${escapeHtml(n)}" checked class="w-4 h-4 accent-red-600 rounded" />
+          <span class="truncate">${escapeHtml(n)}</span>
+        </label>
+      `).join("");
+    }
+
+    function populateMonthFilter() {
+      const select = document.getElementById("filterMonth");
+      const current = select.value;
+      const set = new Set();
+      entries.forEach((tx) => {
+        if (tx.date && tx.date.length >= 7) set.add(tx.date.slice(0, 7));
+      });
+      const sorted = Array.from(set).sort().reverse();
+      select.innerHTML = `<option value="all">सभी महीने</option>` + sorted.map((m) => `<option value="${m}">${m}</option>`).join("");
+      if (sorted.includes(current)) select.value = current;
+    }
+
+    // ==================== WHATSAPP MESSAGE HELPERS ====================
+    function buildBalanceText() {
+      const { memberStats, settlements } = calculateBalances();
+      let msg = `📊 *लाइव बैलेंस:*\n`;
+      memberStats.forEach((m) => {
+        const st = m.net > 0.5 ? `+${formatCurrency(m.net)} (मिलेंगे)` : m.net < -0.5 ? `-${formatCurrency(Math.abs(m.net))} (देने हैं)` : "₹0 (बराबर)";
+        msg += `• ${m.name}: ${st}\n`;
+      });
+      msg += `\n🤝 *किसको कितना देना है:*\n`;
+      if (settlements.length === 0) {
+        msg += `✅ सभी का हिसाब बिल्कुल बराबर है!\n`;
+      } else {
+        settlements.forEach((s) => {
+          msg += `👉 ${s.from} ➔ ${s.to} को *${formatCurrency(s.amount)}* देंगे\n`;
+        });
+      }
+      return msg;
+    }
+
+    function openWhatsAppModal(text) {
+      document.getElementById("whatsappMessageBox").value = text;
+      document.getElementById("whatsappDirectLink").href = "https://wa.me/?text=" + encodeURIComponent(text);
+      document.getElementById("whatsappModal").classList.remove("hidden");
+    }
+
+    window.copyWhatsAppMessage = function () {
+      const box = document.getElementById("whatsappMessageBox");
+      box.select();
+      box.setSelectionRange(0, 99999);
+      try {
+        document.execCommand("copy");
+        showToast("मैसेज कॉपी हो गया! अब व्हाट्सएप पर पेस्ट करें।", "success");
+      } catch (_) {
+        showToast("कॉपी नहीं हो सका, कृपया हाथ से कॉपी करें।", "error");
+      }
+    };
+
+    window.shareLiveSummaryOnWhatsApp = function () {
+      openWhatsAppModal(`📒 *रूम हिसाब बुक — लाइव अपडेट*\n\n` + buildBalanceText());
+    };
+
+    window.shareFullReportOnWhatsApp = function () {
+      const filtered = getFilteredEntries();
+      const mVal = document.getElementById("filterMonth").value;
+      const period = mVal === "all" ? "सभी महीने" : mVal;
+      let total = 0;
+      filtered.forEach((t) => { if (t.type === "expense") total += Number(t.amount) || 0; });
+
+      let msg = `📒 *रूम हिसाब बुक — पूरी रिपोर्ट (${period})*\n`;
+      msg += `🛒 कुल बाज़ार खर्च: *${formatCurrency(total)}*\n`;
+      msg += `📝 कुल एंट्री: ${filtered.length}\n\n`;
+      msg += buildBalanceText();
+      msg += `\n📜 *हाल की एंट्रीज़:*\n`;
+      filtered.slice(0, 10).forEach((tx) => {
+        if (tx.type === "payment") {
+          msg += `• [${formatHindiDate(tx.date)}] 💸 ${tx.paidBy} ➔ ${tx.toPerson}: ${formatCurrency(tx.amount)}\n`;
+        } else {
+          msg += `• [${formatHindiDate(tx.date)}] 🛒 ${tx.title} (${formatCurrency(tx.amount)}) - ${tx.paidBy}\n`;
+        }
+      });
+      openWhatsAppModal(msg);
+    };
+
+    // ==================== SAVE HANDLERS (FIRESTORE + LOCAL FALLBACK) ====================
+    window.handleExpenseSubmit = async function (e) {
+      e.preventDefault();
+      const paidBy = document.getElementById("expPaidBy").value;
+      const date = document.getElementById("expDate").value;
+      const title = document.getElementById("expTitle").value.trim();
+      const amount = parseFloat(document.getElementById("expAmount").value);
+      const details = document.getElementById("expDetails").value.trim();
+      const splitBetween = Array.from(document.querySelectorAll('input[name="splitMember"]:checked')).map((el) => el.value);
+
+      if (splitBetween.length === 0) {
+        showToast("कम से कम 1 रूममेट चुनें!", "error");
+        return;
+      }
+
+      const btn = document.getElementById("expSubmitBtn");
+      btn.disabled = true;
+      isLocalSubmit = true;
+
+      const payload = {
+        type: "expense",
+        date,
+        title,
+        details,
+        amount,
+        paidBy,
+        splitBetween,
+        toPerson: "",
+        note: "",
+        localCreatedAt: Math.floor(Date.now() / 1000)
+      };
+
+      try {
+        if (isOnlineMode && db) {
+          await addDoc(collection(db, COLLECTION_NAME), { ...payload, createdAt: serverTimestamp() });
+        } else {
+          payload.id = "loc_" + Date.now();
+          entries.unshift(payload);
+          saveLocalEntries(entries);
+          populateMonthFilter();
+          renderAll();
+        }
+
+        closeModal("expenseModal");
+        document.getElementById("expenseForm").reset();
+        showToast("सामान सेव हो गया!", "success");
+
+        setTimeout(() => {
+          let msg = `🛒 *नया सामान जोड़ा गया!*\n`;
+          msg += `📅 तारीख: ${formatHindiDate(date)}\n`;
+          msg += `👤 किसने खरीदा: *${paidBy}*\n`;
+          msg += `🛍️ सामान: *${title}*\n`;
+          if (details) msg += `📝 विवरण: ${details}\n`;
+          msg += `💰 राशि: *${formatCurrency(amount)}*\n`;
+          msg += `👥 किसके लिए: ${splitBetween.join(", ")}\n\n`;
+          msg += buildBalanceText();
+          openWhatsAppModal(msg);
+        }, 250);
+      } catch (err) {
+        payload.id = "loc_" + Date.now();
+        entries.unshift(payload);
+        saveLocalEntries(entries);
+        updateConnectionBadge(false);
+        populateMonthFilter();
+        renderAll();
+        closeModal("expenseModal");
+        showToast("लोकल मोड में सेव हो गया!", "info");
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    window.handlePaymentSubmit = async function (e) {
+      e.preventDefault();
+      const paidBy = document.getElementById("payFrom").value;
+      const toPerson = document.getElementById("payTo").value;
+      const amount = parseFloat(document.getElementById("payAmount").value);
+      const date = document.getElementById("payDate").value;
+      const note = document.getElementById("payNote").value.trim() || "कैश / UPI";
+      const errBox = document.getElementById("payErrorMsg");
+
+      if (paidBy === toPerson) {
+        errBox.textContent = "देने वाला और लेने वाला एक ही व्यक्ति नहीं हो सकता!";
+        errBox.classList.remove("hidden");
+        return;
+      }
+      errBox.classList.add("hidden");
+
+      const btn = document.getElementById("paySubmitBtn");
+      btn.disabled = true;
+      isLocalSubmit = true;
+
+      const payload = {
+        type: "payment",
+        date,
+        title: `${paidBy} ने ${toPerson} को पैसे दिए`,
+        details: "",
+        amount,
+        paidBy,
+        toPerson,
+        note,
+        splitBetween: [],
+        localCreatedAt: Math.floor(Date.now() / 1000)
+      };
+
+      try {
+        if (isOnlineMode && db) {
+          await addDoc(collection(db, COLLECTION_NAME), { ...payload, createdAt: serverTimestamp() });
+        } else {
+          payload.id = "loc_" + Date.now();
+          entries.unshift(payload);
+          saveLocalEntries(entries);
+          populateMonthFilter();
+          renderAll();
+        }
+
+        closeModal("paymentModal");
+        document.getElementById("paymentForm").reset();
+        showToast("भुगतान सेव हो गया!", "success");
+
+        setTimeout(() => {
+          let msg = `💸 *पैसे दिए (हिसाब अपडेट)*\n`;
+          msg += `📅 तारीख: ${formatHindiDate(date)}\n`;
+          msg += `👉 *${paidBy}* ने *${toPerson}* को *${formatCurrency(amount)}* दिए (${note})\n\n`;
+          msg += buildBalanceText();
+          openWhatsAppModal(msg);
+        }, 250);
+      } catch (err) {
+        payload.id = "loc_" + Date.now();
+        entries.unshift(payload);
+        saveLocalEntries(entries);
+        updateConnectionBadge(false);
+        populateMonthFilter();
+        renderAll();
+        closeModal("paymentModal");
+        showToast("लोकल मोड में भुगतान सेव हो गया!", "info");
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    window.handleSaveNames = async function (e) {
+      e.preventDefault();
+      const newNames = [
+        document.getElementById("editName0").value.trim(),
+        document.getElementById("editName1").value.trim(),
+        document.getElementById("editName2").value.trim()
+      ];
+      if (new Set(newNames).size !== 3) {
+        showToast("तीनों रूममेट्स के नाम अलग-अलग होने चाहिए!", "error");
+        return;
+      }
+
+      const oldNames = [...roommateNames];
+      const map = {};
+      oldNames.forEach((oldN, idx) => {
+        if (oldN !== newNames[idx]) map[oldN] = newNames[idx];
+      });
+
+      roommateNames = newNames;
+      saveLocalNames(roommateNames);
+
+      // Update local entries
+      entries = entries.map((tx) => ({
+        ...tx,
+        paidBy: map[tx.paidBy] || tx.paidBy,
+        toPerson: map[tx.toPerson] || tx.toPerson,
+        splitBetween: Array.isArray(tx.splitBetween) ? tx.splitBetween.map((n) => map[n] || n) : []
+      }));
+      saveLocalEntries(entries);
+
+      if (isOnlineMode && db) {
+        try {
+          await setDoc(doc(db, SETTINGS_DOC_PATH[0], SETTINGS_DOC_PATH[1]), { names: newNames });
+          if (Object.keys(map).length > 0 && entries.length > 0) {
+            const batch = writeBatch(db);
+            entries.forEach((tx) => {
+              if (!String(tx.id).startsWith("loc_")) {
+                batch.update(doc(db, COLLECTION_NAME, tx.id), {
+                  paidBy: tx.paidBy,
+                  toPerson: tx.toPerson,
+                  splitBetween: tx.splitBetween
+                });
+              }
+            });
+            await batch.commit();
+          }
+        } catch (_) {}
+      }
+
+      populateMemberDropdowns();
+      renderAll();
+      closeModal("settingsModal");
+      showToast("नाम सफलतापूर्वक बदल गए!", "success");
+    };
+
+    // ==================== DELETE HANDLER ====================
+    window.askDeleteEntry = function (id, title) {
+      pendingDeleteId = id;
+      document.getElementById("deleteConfirmDesc").textContent = `"${title}" को हमेशा के लिए हटाना चाहते हैं?`;
+      document.getElementById("deleteConfirmModal").classList.remove("hidden");
+    };
+
+    window.confirmDeleteEntry = async function () {
+      if (!pendingDeleteId) return;
+      const id = pendingDeleteId;
+      pendingDeleteId = null;
+
+      try {
+        if (isOnlineMode && db && !String(id).startsWith("loc_")) {
+          await deleteDoc(doc(db, COLLECTION_NAME, id));
+        } else {
+          entries = entries.filter((tx) => tx.id !== id);
+          saveLocalEntries(entries);
+          populateMonthFilter();
+          renderAll();
+        }
+        closeModal("deleteConfirmModal");
+        showToast("एंट्री हटा दी गई।", "info");
+      } catch (err) {
+        entries = entries.filter((tx) => tx.id !== id);
+        saveLocalEntries(entries);
+        populateMonthFilter();
+        renderAll();
+        closeModal("deleteConfirmModal");
+        showToast("एंट्री हटा दी गई।", "info");
+      }
+    };
+
+    // ==================== MODAL OPEN/CLOSE ====================
+    window.openExpenseModal = function () {
+      document.getElementById("expDate").value = getTodayISO();
+      document.getElementById("expenseModal").classList.remove("hidden");
+    };
+
+    window.openPaymentModal = function () {
+      document.getElementById("payDate").value = getTodayISO();
+      document.getElementById("payErrorMsg").classList.add("hidden");
+      document.getElementById("paymentModal").classList.remove("hidden");
+    };
+
+    window.quickSettle = function (fromName, toName, amount) {
+      openPaymentModal();
+      document.getElementById("payFrom").value = fromName;
+      document.getElementById("payTo").value = toName;
+      document.getElementById("payAmount").value = amount;
+      document.getElementById("payNote").value = "हिसाब चुकता";
+    };
+
+    window.openSettingsModal = function () {
+      document.getElementById("editName0").value = roommateNames[0] || "";
+      document.getElementById("editName1").value = roommateNames[1] || "";
+      document.getElementById("editName2").value = roommateNames[2] || "";
+      document.getElementById("settingsModal").classList.remove("hidden");
+    };
+
+    window.closeModal = function (id) {
+      document.getElementById(id).classList.add("hidden");
+    };
+
+    window.renderAll = renderAll;
+
+    // Initial boot
+    populateMemberDropdowns();
+    populateMonthFilter();
+    renderAll();
+  </script>
+</body>
+</html>
